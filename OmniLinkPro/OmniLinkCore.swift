@@ -4,15 +4,19 @@ import SwiftUI
 import UIKit
 import AVFoundation
 import Network
+import PhotosUI
+import Vision
+import CoreImage
+import CoreMotion
 
 // MARK: - Models
 
 struct SavedHost: Identifiable, Codable, Equatable {
     var id: UUID = UUID()
     var name: String
-    var endpoint: String   // e.g. "https://xxxx.trycloudflare.com" or "192.168.50.204:8765"
+    var endpoint: String
     var pin: String
-    var macAddress: String // Optional MAC for Wake-on-LAN
+    var macAddress: String
     var lastConnected: Date = Date()
 
     var isCloud: Bool {
@@ -45,6 +49,15 @@ struct MacroItem: Identifiable, Codable, Hashable {
     var id: String { Id }
 }
 
+struct RemoteProcessItem: Identifiable, Codable, Hashable {
+    var Pid: Int
+    var Name: String
+    var Title: String
+    var RamMb: Double
+
+    var id: Int { Pid }
+}
+
 struct SharedFileItem: Identifiable, Codable, Hashable {
     var name: String
     var sizeKb: Int
@@ -71,6 +84,8 @@ struct TelemetryState {
     var pingMs: Int = 0
     var mbps: Double = 0.0
     var privacyOn: Bool = false
+    var keepAwakeOn: Bool = false
+    var audioOn: Bool = false
     var macroRunning: Bool = false
     var macroRecording: Bool = false
     var autoClickOn: Bool = false
@@ -97,25 +112,67 @@ struct GamepadButtonModel: Identifiable, Codable, Equatable {
         GamepadButtonModel(label: "Q", vk: 81, xPct: 0.67, yPct: 0.76),
         GamepadButtonModel(label: "F", vk: 70, xPct: 0.88, yPct: 0.47)
     ]
+
+    static let fpsPreset: [GamepadButtonModel] = [
+        GamepadButtonModel(label: "W", vk: 87, xPct: 0.13, yPct: 0.56),
+        GamepadButtonModel(label: "A", vk: 65, xPct: 0.05, yPct: 0.70),
+        GamepadButtonModel(label: "S", vk: 83, xPct: 0.13, yPct: 0.84),
+        GamepadButtonModel(label: "D", vk: 68, xPct: 0.21, yPct: 0.70),
+        GamepadButtonModel(label: "SPRINT", vk: 16, xPct: 0.05, yPct: 0.42),
+        GamepadButtonModel(label: "CROUCH", vk: 17, xPct: 0.22, yPct: 0.84),
+        GamepadButtonModel(label: "TAB", vk: 9, xPct: 0.14, yPct: 0.15),
+        GamepadButtonModel(label: "ESC", vk: 27, xPct: 0.05, yPct: 0.15),
+        GamepadButtonModel(label: "JUMP", vk: 32, xPct: 0.88, yPct: 0.80),
+        GamepadButtonModel(label: "RELOAD", vk: 82, xPct: 0.77, yPct: 0.62),
+        GamepadButtonModel(label: "USE E", vk: 69, xPct: 0.88, yPct: 0.62),
+        GamepadButtonModel(label: "1", vk: 49, xPct: 0.68, yPct: 0.80),
+        GamepadButtonModel(label: "2", vk: 50, xPct: 0.78, yPct: 0.80)
+    ]
+
+    static let mobaPreset: [GamepadButtonModel] = [
+        GamepadButtonModel(label: "Q", vk: 81, xPct: 0.66, yPct: 0.82),
+        GamepadButtonModel(label: "W", vk: 87, xPct: 0.73, yPct: 0.68),
+        GamepadButtonModel(label: "E", vk: 69, xPct: 0.82, yPct: 0.58),
+        GamepadButtonModel(label: "R", vk: 82, xPct: 0.91, yPct: 0.52),
+        GamepadButtonModel(label: "D", vk: 68, xPct: 0.78, yPct: 0.84),
+        GamepadButtonModel(label: "F", vk: 70, xPct: 0.89, yPct: 0.82),
+        GamepadButtonModel(label: "1", vk: 49, xPct: 0.06, yPct: 0.55),
+        GamepadButtonModel(label: "2", vk: 50, xPct: 0.15, yPct: 0.55),
+        GamepadButtonModel(label: "3", vk: 51, xPct: 0.06, yPct: 0.72),
+        GamepadButtonModel(label: "B VỀ", vk: 66, xPct: 0.15, yPct: 0.72),
+        GamepadButtonModel(label: "SPACE", vk: 32, xPct: 0.10, yPct: 0.86),
+        GamepadButtonModel(label: "TAB", vk: 9, xPct: 0.06, yPct: 0.16)
+    ]
+
+    static let emulatorMmoPreset: [GamepadButtonModel] = [
+        GamepadButtonModel(label: "AUTO", vk: 65, xPct: 0.07, yPct: 0.48),
+        GamepadButtonModel(label: "TÚI B", vk: 66, xPct: 0.07, yPct: 0.64),
+        GamepadButtonModel(label: "MAP M", vk: 77, xPct: 0.07, yPct: 0.80),
+        GamepadButtonModel(label: "SK 1", vk: 49, xPct: 0.70, yPct: 0.82),
+        GamepadButtonModel(label: "SK 2", vk: 50, xPct: 0.77, yPct: 0.67),
+        GamepadButtonModel(label: "SK 3", vk: 51, xPct: 0.87, yPct: 0.60),
+        GamepadButtonModel(label: "ULTI", vk: 52, xPct: 0.88, yPct: 0.80),
+        GamepadButtonModel(label: "SPACE", vk: 32, xPct: 0.58, yPct: 0.84),
+        GamepadButtonModel(label: "ESC", vk: 27, xPct: 0.06, yPct: 0.16)
+    ]
 }
 
 // MARK: - Theme
 
 enum VipTheme {
-    // Bright Executive VIP Palette
-    static let canvas = Color(red: 0.949, green: 0.965, blue: 0.988)       // #F2F6FC Pearl Alabaster
-    static let card = Color.white                                           // #FFFFFF Pure White
-    static let subtleBg = Color(red: 0.973, green: 0.980, blue: 0.988)     // #F8FAFC Input Surface
-    static let border = Color(red: 0.886, green: 0.910, blue: 0.941)       // #E2E8F0 Soft Slate
-    static let textMain = Color(red: 0.059, green: 0.090, blue: 0.165)     // #0F172A Deep Ink
-    static let textSub = Color(red: 0.392, green: 0.455, blue: 0.545)      // #64748B Muted Slate
+    static let canvas = Color(red: 0.949, green: 0.965, blue: 0.988)
+    static let card = Color.white
+    static let subtleBg = Color(red: 0.973, green: 0.980, blue: 0.988)
+    static let border = Color(red: 0.886, green: 0.910, blue: 0.941)
+    static let textMain = Color(red: 0.059, green: 0.090, blue: 0.165)
+    static let textSub = Color(red: 0.392, green: 0.455, blue: 0.545)
 
-    static let royalBlue = Color(red: 0.145, green: 0.388, blue: 0.922)    // #2563EB Royal Sapphire
-    static let skyCyan = Color(red: 0.055, green: 0.647, blue: 0.914)      // #0EA5E9 Bright Sky
-    static let indigo = Color(red: 0.310, green: 0.275, blue: 0.898)       // #4F46E5 Electric Indigo
-    static let emerald = Color(red: 0.063, green: 0.725, blue: 0.506)      // #10B981 Emerald Live
-    static let amberGold = Color(red: 0.961, green: 0.620, blue: 0.043)    // #F59E0B SVIP Gold
-    static let rose = Color(red: 0.937, green: 0.267, blue: 0.267)         // #EF4444 Rose Alert
+    static let royalBlue = Color(red: 0.145, green: 0.388, blue: 0.922)
+    static let skyCyan = Color(red: 0.055, green: 0.647, blue: 0.914)
+    static let indigo = Color(red: 0.310, green: 0.275, blue: 0.898)
+    static let emerald = Color(red: 0.063, green: 0.725, blue: 0.506)
+    static let amberGold = Color(red: 0.961, green: 0.620, blue: 0.043)
+    static let rose = Color(red: 0.937, green: 0.267, blue: 0.267)
 
     static let heroGradient = LinearGradient(
         colors: [
@@ -224,12 +281,53 @@ struct OmniLinkProApp: App {
     }
 }
 
-// MARK: - QR Camera Scanner
+// MARK: - QR Camera & Photo Library Decoder
+
+enum QrPhotoDecoder {
+    static func decode(from image: UIImage) -> String? {
+        if let cgImage = image.cgImage {
+            var found: String? = nil
+            let req = VNDetectBarcodesRequest { request, _ in
+                if let results = request.results as? [VNBarcodeObservation] {
+                    for obs in results where obs.symbology == .qr {
+                        if let str = obs.payloadStringValue, !str.isEmpty {
+                            found = str
+                            break
+                        }
+                    }
+                }
+            }
+            req.symbologies = [.qr]
+            let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
+            try? handler.perform([req])
+            if let f = found { return f }
+        }
+
+        if let ciImage = CIImage(image: image) ?? (image.cgImage.map { CIImage(cgImage: $0) }) {
+            let detector = CIDetector(
+                ofType: CIDetectorTypeQRCode,
+                context: nil,
+                options: [CIDetectorAccuracy: CIDetectorAccuracyHigh]
+            )
+            if let features = detector?.features(in: ciImage) as? [CIQRCodeFeature] {
+                for feat in features {
+                    if let msg = feat.messageString, !msg.isEmpty {
+                        return msg
+                    }
+                }
+            }
+        }
+        return nil
+    }
+}
 
 struct QrScannerSheet: View {
     @Environment(\.dismiss) private var dismiss
     var onScanned: (String) -> Void
+
     @State private var torchOn = false
+    @State private var selectedPhotoItem: PhotosPickerItem? = nil
+    @State private var showNoQrAlert = false
 
     var body: some View {
         ZStack {
@@ -250,7 +348,7 @@ struct QrScannerSheet: View {
                             .foregroundColor(VipTheme.textMain)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 9)
-                            .background(.ultraThinMaterial)
+                            .background(Color.white.opacity(0.92))
                             .clipShape(Capsule())
                     }
 
@@ -263,7 +361,7 @@ struct QrScannerSheet: View {
                             .font(.system(size: 16, weight: .bold))
                             .foregroundColor(torchOn ? VipTheme.amberGold : VipTheme.textMain)
                             .padding(10)
-                            .background(.ultraThinMaterial)
+                            .background(Color.white.opacity(0.92))
                             .clipShape(Circle())
                     }
                 }
@@ -272,26 +370,66 @@ struct QrScannerSheet: View {
 
                 Spacer()
 
-                RoundedRectangle(cornerRadius: 26, style: .continuous)
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
                     .strokeBorder(
                         LinearGradient(colors: [VipTheme.skyCyan, .white, VipTheme.royalBlue], startPoint: .topLeading, endPoint: .bottomTrailing),
                         lineWidth: 3.5
                     )
-                    .frame(width: 245, height: 245)
-                    .shadow(color: VipTheme.royalBlue.opacity(0.45), radius: 18)
+                    .frame(width: 248, height: 248)
+                    .shadow(color: VipTheme.royalBlue.opacity(0.5), radius: 18)
 
-                Text("Hướng camera vào mã QR trên phần mềm OmniLink Pro PC")
-                    .font(.system(size: 14, weight: .semibold))
+                Text("Hướng camera vào mã QR trên màn hình PC\nhoặc chọn ảnh chụp mã QR từ Thư viện")
+                    .font(.system(size: 13.5, weight: .semibold))
                     .foregroundColor(.white)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 20)
                     .padding(.vertical, 10)
-                    .background(Color.black.opacity(0.55))
-                    .clipShape(Capsule())
-                    .padding(.top, 24)
+                    .background(Color.black.opacity(0.58))
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .padding(.top, 20)
 
                 Spacer()
+
+                PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
+                    HStack(spacing: 10) {
+                        Image(systemName: "photo.on.rectangle.angled")
+                            .font(.system(size: 18, weight: .bold))
+                        Text("Chọn Ảnh Mã QR Từ Thư Viện")
+                            .font(.system(size: 15, weight: .bold))
+                    }
+                    .foregroundColor(VipTheme.royalBlue)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 15)
+                    .background(Color.white)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .shadow(color: Color.black.opacity(0.28), radius: 14, x: 0, y: 6)
+                }
+                .padding(.horizontal, 24)
+                .padding(.bottom, 28)
             }
+        }
+        .onChange(of: selectedPhotoItem) { newItem in
+            guard let item = newItem else { return }
+            Task {
+                let rawData = try? await item.loadTransferable(type: Data.self)
+                await MainActor.run {
+                    selectedPhotoItem = nil
+                    if let data = rawData,
+                       let uiImg = UIImage(data: data),
+                       let qrString = QrPhotoDecoder.decode(from: uiImg) {
+                        VipHaptics.success()
+                        onScanned(qrString)
+                        dismiss()
+                    } else {
+                        showNoQrAlert = true
+                    }
+                }
+            }
+        }
+        .alert("Không tìm thấy mã QR", isPresented: $showNoQrAlert) {
+            Button("Thử ảnh khác", role: .cancel) { }
+        } message: {
+            Text("Không nhận diện được mã QR trong bức ảnh vừa chọn. Hãy chọn ảnh rõ nét chứa mã QR của OmniLink Pro.")
         }
     }
 }
@@ -377,7 +515,7 @@ struct QrCameraPreview: UIViewControllerRepresentable {
     }
 }
 
-// MARK: - OmniLinkClient
+// MARK: - OmniLinkClient v4.0 ULTRA SVIP+
 
 final class OmniLinkClient: ObservableObject {
     @Published var savedHosts: [SavedHost] = []
@@ -396,6 +534,13 @@ final class OmniLinkClient: ObservableObject {
     @Published var scalePercent: Int = 75
     @Published var jpegQuality: Int = 68
 
+    @Published var ecoModeOn: Bool = false
+    @Published var gyroEnabled: Bool = false
+    @Published var virtualMouseBarOn: Bool = true
+    @Published var dragLockDown: Bool = false
+    @Published var remoteProcesses: [RemoteProcessItem] = []
+    @Published var terminalOutput: String = "Sẵn sàng chạy lệnh từ xa trên máy chủ PC..."
+
     @Published var monitors: [MonitorItem] = []
     @Published var windows: [WindowItem] = []
     @Published var syncTargets: [Int64] = []
@@ -412,19 +557,27 @@ final class OmniLinkClient: ObservableObject {
     private var frameCounter: Int = 0
     private var lastFpsTimestamp: CFTimeInterval = CACurrentMediaTime()
 
-    private let hostsKey = "omnilink_saved_hosts_v32"
-    private let gpKey = "omnilink_gamepad_v32"
+    private let audioEngine = AVAudioEngine()
+    private let audioPlayer = AVAudioPlayerNode()
+    private var audioAttached = false
+    private let pcmFormat = AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1)!
+
+    private let motionManager = CMMotionManager()
+    private var savedPreEcoConfig: (Int, Int, Int) = (45, 75, 68)
+
+    private let hostsKey = "omnilink_saved_hosts_v40"
+    private let gpKey = "omnilink_gamepad_v40"
 
     init() {
         loadSavedState()
     }
 
     func loadSavedState() {
-        if let data = UserDefaults.standard.data(forKey: hostsKey),
+        if let data = UserDefaults.standard.data(forKey: hostsKey) ?? UserDefaults.standard.data(forKey: "omnilink_saved_hosts_v32"),
            let decoded = try? JSONDecoder().decode([SavedHost].self, from: data) {
             savedHosts = decoded
         }
-        if let gpData = UserDefaults.standard.data(forKey: gpKey),
+        if let gpData = UserDefaults.standard.data(forKey: gpKey) ?? UserDefaults.standard.data(forKey: "omnilink_gamepad_v32"),
            let decodedGp = try? JSONDecoder().decode([GamepadButtonModel].self, from: gpData) {
             gamepadButtons = decodedGp
         }
@@ -440,6 +593,13 @@ final class OmniLinkClient: ObservableObject {
         if let data = try? JSONEncoder().encode(gamepadButtons) {
             UserDefaults.standard.set(data, forKey: gpKey)
         }
+    }
+
+    func applyGamepadPreset(_ preset: [GamepadButtonModel], name: String) {
+        gamepadButtons = preset
+        saveGamepad()
+        VipHaptics.light()
+        showToast("Đã nạp bố cục tay cầm: \(name)")
     }
 
     func upsertHost(name: String, endpoint: String, pin: String, mac: String = "") -> SavedHost {
@@ -532,7 +692,7 @@ final class OmniLinkClient: ObservableObject {
         wsTask = task
         task.resume()
 
-        let devName = UIDevice.current.name + " (iOS SVIP+)"
+        let devName = UIDevice.current.name + " (iOS Ultra v4.0)"
         sendJson([
             "type": "auth",
             "pin": cleanPin,
@@ -544,6 +704,8 @@ final class OmniLinkClient: ObservableObject {
     }
 
     func disconnect() {
+        setGyroMouse(false)
+        stopLocalAudioEngine()
         pingTimer?.invalidate()
         pingTimer = nil
         wsTask?.cancel(with: .goingAway, reason: nil)
@@ -554,6 +716,8 @@ final class OmniLinkClient: ObservableObject {
             self.isConnected = false
             self.isConnecting = false
             self.currentFrame = nil
+            self.ecoModeOn = false
+            self.dragLockDown = false
         }
     }
 
@@ -595,7 +759,7 @@ final class OmniLinkClient: ObservableObject {
             case .success(let message):
                 switch message {
                 case .data(let data):
-                    self.handleBinaryFrame(data)
+                    self.handleBinaryPacket(data)
                 case .string(let text):
                     self.handleTextMessage(text)
                 @unknown default:
@@ -606,23 +770,133 @@ final class OmniLinkClient: ObservableObject {
         }
     }
 
-    private func handleBinaryFrame(_ data: Data) {
-        guard data.count > 10 else { return }
-        let magic = data[data.startIndex]
-        guard magic == 0x01 else { return }
+    private func handleBinaryPacket(_ data: Data) {
+        guard data.count > 4 else { return }
+        let s = data.startIndex
+        let magic = data[s]
 
-        let ts: UInt32 = data.withUnsafeBytes { rawBuf in
-            guard let base = rawBuf.baseAddress else { return 0 }
-            return base.advanced(by: 5).assumingMemoryBound(to: UInt32.self).pointee
+        if magic == 0x01 {
+            guard data.count > 10 else { return }
+            let b0 = UInt32(data[s + 5])
+            let b1 = UInt32(data[s + 6]) << 8
+            let b2 = UInt32(data[s + 7]) << 16
+            let b3 = UInt32(data[s + 8]) << 24
+            let ts = b0 | b1 | b2 | b3
+            sendJson(["type": "frame_ack", "ts": Int64(ts)])
+
+            let jpegData = data.subdata(in: (s + 9)..<data.endIndex)
+            guard let img = UIImage(data: jpegData) else { return }
+
+            frameCounter += 1
+            DispatchQueue.main.async {
+                self.currentFrame = img
+            }
+        } else if magic == 0x02 {
+            playPcm16AudioPacket(data)
         }
-        sendJson(["type": "frame_ack", "ts": Int64(UInt32(littleEndian: ts))])
+    }
 
-        let jpegData = data.subdata(in: 9..<data.count)
-        guard let img = UIImage(data: jpegData) else { return }
+    func togglePcAudio() {
+        let target = !telemetry.audioOn
+        if target {
+            startLocalAudioEngine()
+        } else {
+            stopLocalAudioEngine()
+        }
+        telemetry.audioOn = target
+        sendJson(["type": "audio_toggle", "enable": target])
+    }
 
-        frameCounter += 1
-        DispatchQueue.main.async {
-            self.currentFrame = img
+    private func startLocalAudioEngine() {
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+            try session.setActive(true)
+
+            if !audioAttached {
+                audioEngine.attach(audioPlayer)
+                audioEngine.connect(audioPlayer, to: audioEngine.mainMixerNode, format: pcmFormat)
+                audioAttached = true
+            }
+            if !audioEngine.isRunning {
+                try audioEngine.start()
+            }
+            if !audioPlayer.isPlaying {
+                audioPlayer.play()
+            }
+        } catch {
+            showToast("Không thể khởi tạo loa iPhone: \(error.localizedDescription)")
+        }
+    }
+
+    private func stopLocalAudioEngine() {
+        if audioAttached {
+            audioPlayer.stop()
+            audioEngine.stop()
+        }
+    }
+
+    private func playPcm16AudioPacket(_ data: Data) {
+        guard audioAttached, audioEngine.isRunning else { return }
+        let sampleCount = (data.count - 1) / 2
+        guard sampleCount > 0,
+              let pcmBuf = AVAudioPCMBuffer(pcmFormat: pcmFormat, frameCapacity: AVAudioFrameCount(sampleCount)),
+              let ch = pcmBuf.floatChannelData?[0] else { return }
+
+        pcmBuf.frameLength = AVAudioFrameCount(sampleCount)
+        data.withUnsafeBytes { raw in
+            guard let base = raw.baseAddress else { return }
+            let ptr = base.advanced(by: 1).assumingMemoryBound(to: UInt8.self)
+            for i in 0..<sampleCount {
+                let lo = UInt16(ptr[i * 2])
+                let hi = UInt16(ptr[i * 2 + 1]) << 8
+                let sample = Int16(bitPattern: lo | hi)
+                ch[i] = Float(sample) / 32768.0
+            }
+        }
+        audioPlayer.scheduleBuffer(pcmBuf, completionHandler: nil)
+    }
+
+    func setGyroMouse(_ enable: Bool) {
+        if enable {
+            guard motionManager.isDeviceMotionAvailable else {
+                showToast("Thiết bị không hỗ trợ cảm biến Gyroscope")
+                return
+            }
+            gyroEnabled = true
+            motionManager.deviceMotionUpdateInterval = 1.0 / 40.0
+            motionManager.startDeviceMotionUpdates(to: .main) { [weak self] motion, _ in
+                guard let self = self, self.gyroEnabled, let m = motion else { return }
+                let dx = Int(round(-m.rotationRate.z * 22.0))
+                let dy = Int(round(-m.rotationRate.x * 22.0))
+                if abs(dx) >= 1 || abs(dy) >= 1 {
+                    self.sendMouse(act: "relmove", dx: dx, dy: dy)
+                }
+            }
+            showToast("🧭 Đã BẬT Chuột Nghiêng Không Trung (Gyro Air-Mouse)")
+        } else {
+            if gyroEnabled {
+                motionManager.stopDeviceMotionUpdates()
+                gyroEnabled = false
+            }
+        }
+    }
+
+    func toggleEcoMode() {
+        ecoModeOn.toggle()
+        if ecoModeOn {
+            savedPreEcoConfig = (targetFps, scalePercent, jpegQuality)
+            targetFps = 8
+            scalePercent = 40
+            jpegQuality = 46
+            applyStreamConfig()
+            showToast("🌱 Đã BẬT Eco AFK (Siêu tiết kiệm Pin & 4G < 25KB/s)")
+        } else {
+            targetFps = savedPreEcoConfig.0
+            scalePercent = savedPreEcoConfig.1
+            jpegQuality = savedPreEcoConfig.2
+            applyStreamConfig()
+            showToast("⚡ Đã quay lại chế độ Stream tốc độ cao")
         }
     }
 
@@ -649,7 +923,7 @@ final class OmniLinkClient: ObservableObject {
                 self.scalePercent = (dict["scale"] as? Int) ?? 75
                 self.jpegQuality = (dict["quality"] as? Int) ?? 68
                 self.parseSourcesDictionary(dict)
-                self.showToast("Đã kết nối OmniLink Pro (\(self.role.uppercased()))")
+                self.showToast("Đã kết nối OmniLink Pro v4.0 (\(self.role.uppercased()))")
 
             case "sources":
                 self.parseSourcesDictionary(dict)
@@ -665,10 +939,22 @@ final class OmniLinkClient: ObservableObject {
                 self.telemetry.ram = (dict["ram"] as? Int) ?? 0
                 self.telemetry.mbps = (dict["mbps"] as? Double) ?? 0.0
                 self.telemetry.privacyOn = (dict["privacy"] as? Bool) ?? false
+                self.telemetry.keepAwakeOn = (dict["keepAwake"] as? Bool) ?? false
+                self.telemetry.audioOn = (dict["audio"] as? Bool) ?? self.telemetry.audioOn
                 self.telemetry.macroRunning = (dict["macro"] as? Bool) ?? false
                 self.telemetry.macroRecording = (dict["macroRec"] as? Bool) ?? false
                 self.telemetry.autoClickOn = (dict["autoclick"] as? Bool) ?? false
                 self.telemetry.syncCount = (dict["syncCount"] as? Int) ?? 0
+
+            case "proc_list_res":
+                if let pArr = dict["processes"],
+                   let pData = try? JSONSerialization.data(withJSONObject: pArr),
+                   let decoded = try? JSONDecoder().decode([RemoteProcessItem].self, from: pData) {
+                    self.remoteProcesses = decoded
+                }
+
+            case "term_res":
+                self.terminalOutput = (dict["output"] as? String) ?? "(Trống)"
 
             case "clipboard":
                 let clip = (dict["text"] as? String) ?? ""
@@ -711,7 +997,7 @@ final class OmniLinkClient: ObservableObject {
     func showToast(_ msg: String) {
         DispatchQueue.main.async {
             self.toastMessage = msg
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
                 if self.toastMessage == msg {
                     self.toastMessage = nil
                 }
@@ -737,9 +1023,7 @@ final class OmniLinkClient: ObservableObject {
         ])
     }
 
-    func refreshSources() {
-        sendJson(["type": "list_sources"])
-    }
+    func refreshSources() { sendJson(["type": "list_sources"]) }
 
     func focusWindow(_ hwnd: Int64) {
         currentSource = "win:\(hwnd)"
@@ -810,30 +1094,69 @@ final class OmniLinkClient: ObservableObject {
         }
     }
 
-    func playMacro(id: String) {
-        sendJson(["type": "macro_play", "id": id, "source": currentSource])
+    func playMacro(id: String) { sendJson(["type": "macro_play", "id": id, "source": currentSource]) }
+    func stopMacro() { sendJson(["type": "macro_stop"]) }
+    func togglePrivacyCurtain() { sendJson(["type": "privacy_toggle"]) }
+    func toggleKeepAwake() { sendJson(["type": "keep_awake_toggle"]) }
+    func cleanHostRam() { sendJson(["type": "clean_ram"]) }
+    func sendPower(_ cmd: String) { sendJson(["type": "power", "cmd": cmd]) }
+
+    func triggerStreamDeck(act: String, target: String = "") {
+        VipHaptics.medium()
+        sendJson(["type": "stream_deck", "act": act, "target": target])
     }
 
-    func stopMacro() {
-        sendJson(["type": "macro_stop"])
+    func fetchRemoteProcesses() {
+        sendJson(["type": "proc_list"])
     }
 
-    func togglePrivacyCurtain() {
-        sendJson(["type": "privacy_toggle"])
+    func killRemoteProcess(pid: Int) {
+        VipHaptics.medium()
+        sendJson(["type": "proc_kill", "pid": pid])
     }
 
-    func sendPower(_ cmd: String) {
-        sendJson(["type": "power", "cmd": cmd])
+    func sendPcBannerMessage(text: String, speakTts: Bool) {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        VipHaptics.medium()
+        sendJson(["type": "pc_msg", "text": text, "tts": speakTts])
     }
 
-    func pullClipboard() {
-        sendJson(["type": "clipboard_get"])
+    func runRemoteTerminal(cmd: String) {
+        let trimmed = cmd.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        terminalOutput = "⏳ Đang thực thi: \(trimmed)..."
+        sendJson(["type": "term_exec", "cmd": trimmed])
     }
+
+    func pullClipboard() { sendJson(["type": "clipboard_get"]) }
 
     func pushClipboard(_ text: String) {
         let val = text.isEmpty ? (UIPasteboard.general.string ?? "") : text
         sendJson(["type": "clipboard_set", "text": val])
         showToast("Đã đẩy Clipboard lên PC")
+    }
+
+    func captureUltraHdScreenshotToPhotos() {
+        let encPin = activePin.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+        let encSrc = currentSource.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "mon:0"
+        guard let url = URL(string: "\(activeHttpBase)/api/screenshot?pin=\(encPin)&source=\(encSrc)") else { return }
+
+        showToast("📸 Đang chụp ảnh màn hình PC độ phân giải gốc 100%...")
+        URLSession.shared.dataTask(with: url) { [weak self] data, _, err in
+            if let err = err {
+                self?.showToast("Lỗi chụp ảnh: \(err.localizedDescription)")
+                return
+            }
+            guard let data = data, let img = UIImage(data: data) else {
+                self?.showToast("Không nhận được dữ liệu ảnh từ PC")
+                return
+            }
+            DispatchQueue.main.async {
+                UIImageWriteToSavedPhotosAlbum(img, nil, nil, nil)
+                VipHaptics.success()
+                self?.showToast("✅ Đã lưu ảnh PC Ultra-HD vào Album Ảnh iPhone!")
+            }
+        }.resume()
     }
 
     func thumbnailUrl(for hwnd: Int64, tick: Int) -> URL? {
