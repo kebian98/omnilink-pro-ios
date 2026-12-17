@@ -1,13 +1,17 @@
 import SwiftUI
+import PhotosUI
 import UniformTypeIdentifiers
 
-// MARK: - HomeView
+// MARK: - HomeView v4.0 ULTRA SVIP+
 
 struct HomeView: View {
     @ObservedObject var client: OmniLinkClient
 
     @State private var showScanner = false
     @State private var showManualSheet = false
+    @State private var homePhotoItem: PhotosPickerItem? = nil
+    @State private var showInvalidQrAlert = false
+
     @State private var hostName = ""
     @State private var endpointInput = ""
     @State private var pinInput = ""
@@ -36,58 +40,84 @@ struct HomeView: View {
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 12)
-                    .padding(.bottom, 32)
+                    .padding(.bottom, 34)
                 }
             }
             .navigationBarHidden(true)
             .sheet(isPresented: $showScanner) {
                 QrScannerSheet { scanned in
-                    if let parsed = OmniLinkClient.parseScannedQr(scanned) {
-                        endpointInput = parsed.endpoint
-                        if !parsed.pin.isEmpty {
-                            pinInput = parsed.pin
-                            client.connect(endpoint: parsed.endpoint, pin: parsed.pin)
-                        } else {
-                            showManualSheet = true
-                        }
-                    }
+                    handleDecodedQrString(scanned)
                 }
             }
             .sheet(isPresented: $showManualSheet) {
                 manualConnectSheet
             }
+            .onChange(of: homePhotoItem) { newItem in
+                guard let item = newItem else { return }
+                Task {
+                    let rawData = try? await item.loadTransferable(type: Data.self)
+                    await MainActor.run {
+                        homePhotoItem = nil
+                        if let data = rawData,
+                           let img = UIImage(data: data),
+                           let code = QrPhotoDecoder.decode(from: img) {
+                            VipHaptics.success()
+                            handleDecodedQrString(code)
+                        } else {
+                            showInvalidQrAlert = true
+                        }
+                    }
+                }
+            }
+            .alert("Không tìm thấy mã QR", isPresented: $showInvalidQrAlert) {
+                Button("Đóng", role: .cancel) { }
+            } message: {
+                Text("Không phát hiện mã QR trong bức ảnh bạn chọn. Hãy chọn ảnh chụp rõ mã QR trên phần mềm OmniLink Pro.")
+            }
         }
         .navigationViewStyle(.stack)
     }
 
+    private func handleDecodedQrString(_ scanned: String) {
+        if let parsed = OmniLinkClient.parseScannedQr(scanned) {
+            endpointInput = parsed.endpoint
+            if !parsed.pin.isEmpty {
+                pinInput = parsed.pin
+                client.connect(endpoint: parsed.endpoint, pin: parsed.pin)
+            } else {
+                showManualSheet = true
+            }
+        }
+    }
+
     private var heroHeaderCard: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .center) {
-                HStack(spacing: 10) {
+                HStack(spacing: 11) {
                     ZStack {
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        RoundedRectangle(cornerRadius: 13, style: .continuous)
                             .fill(Color.white.opacity(0.22))
-                            .frame(width: 44, height: 44)
+                            .frame(width: 46, height: 46)
                         Image(systemName: "bolt.horizontal.icloud.fill")
-                            .font(.system(size: 21, weight: .bold))
+                            .font(.system(size: 22, weight: .bold))
                             .foregroundColor(.white)
                     }
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 7) {
                             Text("OmniLink Pro")
                                 .font(.system(size: 21, weight: .heavy))
                                 .foregroundColor(.white)
-                            Text("SVIP+")
+                            Text("ULTRA v4.0")
                                 .font(.system(size: 10, weight: .black))
                                 .foregroundColor(.white)
-                                .padding(.horizontal, 7)
+                                .padding(.horizontal, 8)
                                 .padding(.vertical, 3)
                                 .background(VipTheme.goldBadgeGradient)
                                 .clipShape(Capsule())
                         }
-                        Text("Remote PC & Đa Giả Lập 60FPS Native iOS")
-                            .font(.system(size: 12.5, weight: .medium))
-                            .foregroundColor(Color.white.opacity(0.88))
+                        Text("60FPS Video • Live PC Audio • Đa Giả Lập & Stream Deck")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(Color.white.opacity(0.9))
                     }
                 }
                 Spacer()
@@ -98,11 +128,11 @@ struct HomeView: View {
                     VipHaptics.medium()
                     showScanner = true
                 } label: {
-                    HStack(spacing: 8) {
+                    HStack(spacing: 7) {
                         Image(systemName: "qrcode.viewfinder")
-                            .font(.system(size: 18, weight: .bold))
-                        Text("Quét QR Kết Nối")
-                            .font(.system(size: 14.5, weight: .bold))
+                            .font(.system(size: 17, weight: .bold))
+                        Text("Quét Camera QR")
+                            .font(.system(size: 14, weight: .bold))
                     }
                     .foregroundColor(VipTheme.royalBlue)
                     .frame(maxWidth: .infinity)
@@ -112,29 +142,43 @@ struct HomeView: View {
                     .shadow(color: Color.black.opacity(0.12), radius: 8, x: 0, y: 4)
                 }
 
-                Button {
-                    VipHaptics.light()
-                    showManualSheet = true
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "plus.circle.fill")
+                PhotosPicker(selection: $homePhotoItem, matching: .images) {
+                    HStack(spacing: 7) {
+                        Image(systemName: "photo.on.rectangle.angled")
                             .font(.system(size: 16, weight: .bold))
-                        Text("Nhập IP / Link")
+                        Text("Chọn Ảnh QR")
                             .font(.system(size: 14, weight: .bold))
                     }
                     .foregroundColor(.white)
-                    .padding(.horizontal, 16)
+                    .frame(maxWidth: .infinity)
                     .padding(.vertical, 13)
-                    .background(Color.white.opacity(0.18))
+                    .background(Color.white.opacity(0.22))
                     .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
                     .overlay(
                         RoundedRectangle(cornerRadius: 13, style: .continuous)
-                            .stroke(Color.white.opacity(0.32), lineWidth: 1)
+                            .stroke(Color.white.opacity(0.45), lineWidth: 1.2)
                     )
                 }
             }
+
+            Button {
+                VipHaptics.light()
+                showManualSheet = true
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "link.badge.plus")
+                        .font(.system(size: 14, weight: .bold))
+                    Text("Nhập Địa Chỉ IP / Link Cloud & Mã PIN Thủ Công")
+                        .font(.system(size: 12.5, weight: .bold))
+                }
+                .foregroundColor(Color.white.opacity(0.95))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 9)
+                .background(Color.black.opacity(0.16))
+                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+            }
         }
-        .padding(20)
+        .padding(18)
         .background(VipTheme.heroGradient)
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .shadow(color: VipTheme.royalBlue.opacity(0.28), radius: 16, x: 0, y: 8)
@@ -142,9 +186,8 @@ struct HomeView: View {
 
     private var connectingCard: some View {
         HStack(spacing: 12) {
-            ProgressView()
-                .tint(VipTheme.royalBlue)
-            Text("Đang mở luồng hình ảnh 60FPS bảo mật tới máy chủ PC...")
+            ProgressView().tint(VipTheme.royalBlue)
+            Text("Đang mở luồng 60FPS & kênh âm thanh bảo mật tới PC...")
                 .font(.system(size: 13.5, weight: .semibold))
                 .foregroundColor(VipTheme.royalBlue)
             Spacer()
@@ -185,18 +228,18 @@ struct HomeView: View {
             if client.savedHosts.isEmpty {
                 VStack(spacing: 10) {
                     Image(systemName: "qrcode")
-                        .font(.system(size: 36))
-                        .foregroundColor(VipTheme.royalBlue.opacity(0.65))
+                        .font(.system(size: 34))
+                        .foregroundColor(VipTheme.royalBlue.opacity(0.7))
                     Text("Chưa có máy tính nào được lưu")
                         .font(.system(size: 14.5, weight: .bold))
                         .foregroundColor(VipTheme.textMain)
-                    Text("Mở OmniLink Pro trên PC, đợi đèn xanh [CLOUD 4G / MỌI WI-FI SẴN SÀNG] rồi bấm [Quét QR Kết Nối] ở trên.")
+                    Text("Quét trực tiếp mã QR trên màn hình PC hoặc bấm [Chọn Ảnh QR] từ ảnh chụp màn hình trong Thư viện.")
                         .font(.system(size: 12.5))
                         .foregroundColor(VipTheme.textSub)
                         .multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity)
-                .vipCard(padding: 24)
+                .vipCard(padding: 22)
             } else {
                 ForEach(client.savedHosts) { host in
                     savedHostCard(host)
@@ -305,39 +348,43 @@ struct HomeView: View {
 
     private var vipFeatureGrid: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("Đặc Quyền Bản Native iOS SVIP+", systemImage: "sparkles")
-                .font(.system(size: 16, weight: .bold))
+            Label("Hệ Sinh Thái Tính Năng Ultra Pro VIP v4.0", systemImage: "crown.fill")
+                .font(.system(size: 15.5, weight: .bold))
                 .foregroundColor(VipTheme.textMain)
 
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                featureTile(icon: "square.grid.2x2.fill", color: VipTheme.royalBlue, title: "Đa Giả Lập SVIP", desc: "Xem lưới & đồng bộ thao tác không giới hạn tab")
-                featureTile(icon: "gamecontroller.fill", color: VipTheme.indigo, title: "Tay Cầm Haptic", desc: "Rung phản hồi xúc giác & tự độ vị trí phím")
-                featureTile(icon: "repeat.circle.fill", color: VipTheme.emerald, title: "Macro & AutoClick", desc: "Treo game AFK 24/7 điều khiển ngay từ iPhone")
-                featureTile(icon: "eye.slash.fill", color: VipTheme.amberGold, title: "Che Màn Hình Chủ", desc: "Tắt đen màn vật lý ở PC chống người lạ nhìn")
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 11) {
+                featureTile(icon: "speaker.wave.3.fill", color: VipTheme.royalBlue, title: "Âm Thanh PC Live", desc: "Nghe trực tiếp tiếng game & PC trên loa iPhone")
+                featureTile(icon: "square.grid.3x3.topleft.filled", color: VipTheme.indigo, title: "Stream Deck Pro", desc: "Bảng mở nhanh App, Web, LDPlayer 1 chạm")
+                featureTile(icon: "memorychip.fill", color: VipTheme.emerald, title: "Task Mgr & Dọn RAM", desc: "Giải phóng hàng GB RAM & tắt tiến trình treo")
+                featureTile(icon: "camera.aperture", color: VipTheme.skyCyan, title: "Chụp Ultra-HD", desc: "Lưu ảnh màn hình PC nét gốc 100% vào iPhone")
+                featureTile(icon: "gyroscope", color: VipTheme.amberGold, title: "Gyro Air-Mouse", desc: "Nghiêng điện thoại để di chuột & ngắm bắn")
+                featureTile(icon: "square.grid.2x2.fill", color: VipTheme.royalBlue, title: "Đa Giả Lập SVIP", desc: "Xem lưới & đồng bộ chuột/phím không giới hạn")
+                featureTile(icon: "terminal.fill", color: VipTheme.indigo, title: "Terminal & Đọc Loa", desc: "Chạy lệnh từ xa & phát giọng nói AI ra loa PC")
+                featureTile(icon: "cup.and.saucer.fill", color: VipTheme.rose, title: "Chống Ngủ & Che Màn", desc: "Giữ PC thức 24/7, tắt điện màn hình chống nhìn")
             }
         }
     }
 
     private func featureTile(icon: String, color: Color, title: String, desc: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 7) {
             ZStack {
                 Circle()
                     .fill(color.opacity(0.12))
-                    .frame(width: 36, height: 36)
+                    .frame(width: 34, height: 34)
                 Image(systemName: icon)
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.system(size: 15, weight: .bold))
                     .foregroundColor(color)
             }
             Text(title)
-                .font(.system(size: 13.5, weight: .bold))
+                .font(.system(size: 13, weight: .bold))
                 .foregroundColor(VipTheme.textMain)
             Text(desc)
-                .font(.system(size: 11.5))
+                .font(.system(size: 11))
                 .foregroundColor(VipTheme.textSub)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .vipCard(padding: 14)
+        .vipCard(padding: 13)
     }
 
     private var manualConnectSheet: some View {
@@ -387,17 +434,18 @@ struct HomeView: View {
     }
 }
 
-// MARK: - RemoteSessionView
+// MARK: - RemoteSessionView v4.0 ULTRA SVIP+
 
 struct RemoteSessionView: View {
     @ObservedObject var client: OmniLinkClient
 
     enum ActiveSheet: Identifiable {
-        case multiGrid, quality, keyboard, macro, files
+        case multiGrid, quality, vipHub, keyboard, macro, files
         var id: Int { hashValue }
     }
 
     @State private var activeSheet: ActiveSheet? = nil
+    @State private var vipTabIndex: Int = 0
     @State private var hudExpanded: Bool = true
     @State private var isLandscape: Bool = false
     @State private var touchMode: String = "direct"
@@ -415,6 +463,10 @@ struct RemoteSessionView: View {
     @State private var unicodeInput: String = ""
     @State private var autoClickMs: String = "250"
     @State private var newMacroName: String = ""
+    @State private var customDeckUrl: String = ""
+    @State private var pcBannerText: String = ""
+    @State private var speakBannerVoice: Bool = true
+    @State private var terminalCmd: String = ""
     @State private var showFileImporter: Bool = false
     @State private var gridThumbTick: Int = 1
 
@@ -428,6 +480,14 @@ struct RemoteSessionView: View {
 
                 if showGamepad {
                     gamepadOverlay(in: geo.size)
+                }
+
+                if client.virtualMouseBarOn && !showGamepad {
+                    HStack {
+                        Spacer()
+                        floatingVirtualMouseBar
+                            .padding(.trailing, 8)
+                    }
                 }
 
                 VStack {
@@ -445,10 +505,10 @@ struct RemoteSessionView: View {
                             .foregroundColor(VipTheme.textMain)
                             .padding(.horizontal, 16)
                             .padding(.vertical, 9)
-                            .background(Color.white.opacity(0.96))
+                            .background(Color.white.opacity(0.97))
                             .clipShape(Capsule())
                             .overlay(Capsule().stroke(VipTheme.royalBlue.opacity(0.45), lineWidth: 1))
-                            .shadow(color: Color.black.opacity(0.18), radius: 10, x: 0, y: 4)
+                            .shadow(color: Color.black.opacity(0.2), radius: 10, x: 0, y: 4)
                             .padding(.top, 54)
                         Spacer()
                     }
@@ -462,6 +522,7 @@ struct RemoteSessionView: View {
                 switch sheet {
                 case .multiGrid: multiWindowGridSheet
                 case .quality: qualitySheet
+                case .vipHub: vipCommandCenterSheet
                 case .keyboard: keyboardSheet
                 case .macro: macroSheet
                 case .files: filesAndSystemSheet
@@ -505,7 +566,7 @@ struct RemoteSessionView: View {
                     .gesture(
                         DragGesture(minimumDistance: 0)
                             .onChanged { val in
-                                handlePointerChanged(val.location, start: val.startLocation, frameSize: fitted.size)
+                                handlePointerChanged(val.location, frameSize: fitted.size)
                             }
                             .onEnded { val in
                                 handlePointerEnded(val.location, frameSize: fitted.size)
@@ -514,7 +575,7 @@ struct RemoteSessionView: View {
                     .simultaneousGesture(
                         MagnificationGesture()
                             .onChanged { val in
-                                zoomScale = max(1.0, min(3.5, lastZoom * val))
+                                zoomScale = max(1.0, min(3.8, lastZoom * val))
                             }
                             .onEnded { _ in
                                 lastZoom = zoomScale
@@ -532,10 +593,8 @@ struct RemoteSessionView: View {
                     )
             } else {
                 VStack(spacing: 12) {
-                    ProgressView()
-                        .scaleEffect(1.3)
-                        .tint(.white)
-                    Text("Đang đồng bộ khung hình 60FPS...")
+                    ProgressView().scaleEffect(1.3).tint(.white)
+                    Text("Đang đồng bộ luồng hình ảnh 60FPS...")
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundColor(.white.opacity(0.85))
                 }
@@ -553,7 +612,7 @@ struct RemoteSessionView: View {
         return CGRect(x: (box.width - w) / 2, y: (box.height - h) / 2, width: w, height: h)
     }
 
-    private func handlePointerChanged(_ loc: CGPoint, start: CGPoint, frameSize: CGSize) {
+    private func handlePointerChanged(_ loc: CGPoint, frameSize: CGSize) {
         if touchMode == "trackpad" {
             if !isDraggingTouch {
                 isDraggingTouch = true
@@ -598,8 +657,61 @@ struct RemoteSessionView: View {
         client.sendMouse(act: "up", x: nx, y: ny, btn: "left")
     }
 
+    private var floatingVirtualMouseBar: some View {
+        VStack(spacing: 6) {
+            miniSideBtn(label: "Trái", active: false) {
+                client.sendMouse(act: "click", x: 0.5, y: 0.5, btn: "left")
+            }
+            miniSideBtn(label: "Kéo", active: client.dragLockDown) {
+                client.dragLockDown.toggle()
+                client.sendMouse(act: client.dragLockDown ? "down" : "up", x: 0.5, y: 0.5, btn: "left")
+            }
+            miniSideBtn(label: "Phải", active: false) {
+                client.sendMouse(act: "click", x: 0.5, y: 0.5, btn: "right")
+            }
+            miniSideBtn(label: "▲", active: false) {
+                client.sendMouse(act: "wheel", x: 0.5, y: 0.5, wheel: 120)
+            }
+            miniSideBtn(label: "▼", active: false) {
+                client.sendMouse(act: "wheel", x: 0.5, y: 0.5, wheel: -120)
+            }
+            miniSideBtn(label: "🔍+", active: zoomScale > 1.05) {
+                zoomScale = min(3.8, zoomScale + 0.45)
+                lastZoom = zoomScale
+            }
+            if zoomScale > 1.05 {
+                miniSideBtn(label: "1:1", active: false) {
+                    zoomScale = 1.0
+                    lastZoom = 1.0
+                }
+            }
+            miniSideBtn(label: "🧭", active: client.gyroEnabled) {
+                client.setGyroMouse(!client.gyroEnabled)
+            }
+        }
+        .padding(5)
+        .background(Color.white.opacity(0.88))
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(VipTheme.border, lineWidth: 1))
+        .shadow(color: Color.black.opacity(0.16), radius: 8)
+    }
+
+    private func miniSideBtn(label: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button {
+            VipHaptics.light()
+            action()
+        } label: {
+            Text(label)
+                .font(.system(size: 10.5, weight: .heavy))
+                .foregroundColor(active ? .white : VipTheme.textMain)
+                .frame(width: 36, height: 29)
+                .background(active ? VipTheme.royalBlue : VipTheme.subtleBg)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+    }
+
     private var topFloatingHud: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             Button {
                 withAnimation(.spring(response: 0.25)) { hudExpanded.toggle() }
             } label: {
@@ -612,19 +724,13 @@ struct RemoteSessionView: View {
             }
 
             if hudExpanded {
-                Divider().frame(height: 14)
-
-                Text("\(client.telemetry.pingMs) ms")
-                    .font(.system(size: 11, weight: .semibold))
+                Text("\(client.telemetry.pingMs)ms")
+                    .font(.system(size: 11, weight: .bold))
                     .foregroundColor(VipTheme.royalBlue)
-
-                Text("CPU \(client.telemetry.cpu)%")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(VipTheme.textSub)
 
                 if client.telemetry.syncCount > 0 {
                     Text("SYNC \(client.telemetry.syncCount)")
-                        .font(.system(size: 10.5, weight: .black))
+                        .font(.system(size: 10, weight: .black))
                         .foregroundColor(.white)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
@@ -632,7 +738,31 @@ struct RemoteSessionView: View {
                         .clipShape(Capsule())
                 }
 
-                Spacer(minLength: 4)
+                Spacer(minLength: 2)
+
+                Button {
+                    VipHaptics.medium()
+                    client.togglePcAudio()
+                } label: {
+                    Image(systemName: client.telemetry.audioOn ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                        .font(.system(size: 12.5, weight: .bold))
+                        .foregroundColor(client.telemetry.audioOn ? .white : VipTheme.textMain)
+                        .padding(6)
+                        .background(client.telemetry.audioOn ? VipTheme.emerald : VipTheme.subtleBg)
+                        .clipShape(Circle())
+                }
+
+                Button {
+                    VipHaptics.light()
+                    client.toggleEcoMode()
+                } label: {
+                    Image(systemName: "leaf.fill")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(client.ecoModeOn ? .white : VipTheme.emerald)
+                        .padding(6)
+                        .background(client.ecoModeOn ? VipTheme.emerald : VipTheme.emerald.opacity(0.12))
+                        .clipShape(Circle())
+                }
 
                 Button {
                     VipHaptics.light()
@@ -640,10 +770,10 @@ struct RemoteSessionView: View {
                     gridThumbTick += 1
                     activeSheet = .multiGrid
                 } label: {
-                    Label("Đa Cửa Sổ", systemImage: "square.grid.2x2.fill")
-                        .font(.system(size: 11.5, weight: .bold))
+                    Label("Đa Tab", systemImage: "square.grid.2x2.fill")
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundColor(VipTheme.royalBlue)
-                        .padding(.horizontal, 9)
+                        .padding(.horizontal, 8)
                         .padding(.vertical, 5)
                         .background(VipTheme.royalBlue.opacity(0.12))
                         .clipShape(Capsule())
@@ -654,7 +784,7 @@ struct RemoteSessionView: View {
                     OrientationController.rotate(to: isLandscape ? .landscapeRight : .portrait)
                 } label: {
                     Image(systemName: "rotate.right.fill")
-                        .font(.system(size: 13, weight: .bold))
+                        .font(.system(size: 12.5, weight: .bold))
                         .foregroundColor(VipTheme.textMain)
                         .padding(6)
                         .background(VipTheme.subtleBg)
@@ -666,7 +796,7 @@ struct RemoteSessionView: View {
                     client.disconnect()
                 } label: {
                     Image(systemName: "power")
-                        .font(.system(size: 12.5, weight: .bold))
+                        .font(.system(size: 12, weight: .bold))
                         .foregroundColor(.white)
                         .padding(6)
                         .background(VipTheme.rose)
@@ -674,42 +804,43 @@ struct RemoteSessionView: View {
                 }
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
-        .background(Color.white.opacity(0.93))
+        .padding(.horizontal, 11)
+        .padding(.vertical, 6)
+        .background(Color.white.opacity(0.94))
         .clipShape(Capsule())
         .overlay(Capsule().stroke(VipTheme.border, lineWidth: 1))
         .shadow(color: Color.black.opacity(0.15), radius: 10, x: 0, y: 3)
     }
 
     private var bottomFloatingDock: some View {
-        HStack(spacing: 6) {
-            dockButton(icon: "slider.horizontal.3", title: "Chất lượng", active: false) {
+        HStack(spacing: 4) {
+            dockButton(icon: "slider.horizontal.3", title: "Luồng", active: false) {
                 client.refreshSources()
                 activeSheet = .quality
             }
             dockButton(icon: "gamecontroller.fill", title: "Tay cầm", active: showGamepad) {
                 showGamepad.toggle()
             }
+            dockButton(icon: "crown.fill", title: "VIP Hub", active: client.telemetry.keepAwakeOn) {
+                client.fetchRemoteProcesses()
+                activeSheet = .vipHub
+            }
             dockButton(icon: "keyboard.fill", title: "Phím/Gõ", active: false) {
                 activeSheet = .keyboard
             }
-            dockButton(icon: "bolt.badge.automatic.fill", title: "Macro/AFK", active: client.telemetry.autoClickOn || client.telemetry.macroRunning) {
+            dockButton(icon: "wand.and.stars", title: "Macro", active: client.telemetry.autoClickOn || client.telemetry.macroRunning) {
                 activeSheet = .macro
             }
-            dockButton(icon: "folder.fill.badge.gearshape", title: "File/Bảo mật", active: client.telemetry.privacyOn) {
+            dockButton(icon: "camera.on.rectangle.fill", title: "Ảnh/File", active: client.telemetry.privacyOn) {
                 client.fetchSharedFiles()
                 activeSheet = .files
             }
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 8)
         .padding(.vertical, 6)
-        .background(Color.white.opacity(0.94))
+        .background(Color.white.opacity(0.95))
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(VipTheme.border, lineWidth: 1)
-        )
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(VipTheme.border, lineWidth: 1))
         .shadow(color: Color.black.opacity(0.18), radius: 12, x: 0, y: 4)
     }
 
@@ -720,52 +851,52 @@ struct RemoteSessionView: View {
         } label: {
             VStack(spacing: 3) {
                 Image(systemName: icon)
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.system(size: 14.5, weight: .bold))
                 Text(title)
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.system(size: 9.5, weight: .bold))
                     .lineLimit(1)
             }
             .foregroundColor(active ? .white : VipTheme.textMain)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 6)
             .background(active ? AnyShapeStyle(VipTheme.primaryBtnGradient) : AnyShapeStyle(Color.clear))
-            .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
     }
 
     private func gamepadOverlay(in size: CGSize) -> some View {
         ZStack {
             VStack {
-                HStack(spacing: 8) {
-                    Text("Tay Cầm VIP")
-                        .font(.system(size: 11.5, weight: .bold))
-                        .foregroundColor(VipTheme.textMain)
-                    Button(editGamepad ? "Lưu vị trí" : "Sửa nút") {
-                        editGamepad.toggle()
-                        client.saveGamepad()
-                    }
-                    .font(.system(size: 11.5, weight: .bold))
-                    .foregroundColor(editGamepad ? .white : VipTheme.royalBlue)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 4)
-                    .background(editGamepad ? VipTheme.amberGold : VipTheme.royalBlue.opacity(0.12))
-                    .clipShape(Capsule())
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 7) {
+                        presetChip("FPS") { client.applyGamepadPreset(GamepadButtonModel.fpsPreset, name: "FPS Bắn Súng") }
+                        presetChip("MOBA") { client.applyGamepadPreset(GamepadButtonModel.mobaPreset, name: "MOBA / Liên Minh") }
+                        presetChip("Giả Lập") { client.applyGamepadPreset(GamepadButtonModel.emulatorMmoPreset, name: "Giả Lập MMO") }
+                        presetChip("Cơ bản") { client.applyGamepadPreset(GamepadButtonModel.defaultLayout, name: "Cơ bản") }
 
-                    Button("+ Phím") { showAddKeyAlert = true }
-                        .font(.system(size: 11.5, weight: .bold))
-                        .foregroundColor(VipTheme.indigo)
+                        Divider().frame(height: 14)
 
-                    Button("Mặc định") {
-                        client.gamepadButtons = GamepadButtonModel.defaultLayout
-                        client.saveGamepad()
+                        Button(editGamepad ? "Lưu vị trí" : "Sửa nút") {
+                            editGamepad.toggle()
+                            client.saveGamepad()
+                        }
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(editGamepad ? .white : VipTheme.royalBlue)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(editGamepad ? VipTheme.amberGold : VipTheme.royalBlue.opacity(0.12))
+                        .clipShape(Capsule())
+
+                        Button("+ Phím") { showAddKeyAlert = true }
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(VipTheme.indigo)
                     }
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(VipTheme.textSub)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(Color.white.opacity(0.92))
+                .background(Color.white.opacity(0.93))
                 .clipShape(Capsule())
+                .padding(.horizontal, 16)
                 .padding(.top, 52)
                 Spacer()
             }
@@ -786,6 +917,344 @@ struct RemoteSessionView: View {
                     onSaveLayout: { client.saveGamepad() }
                 )
             }
+        }
+    }
+
+    private func presetChip(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 11, weight: .bold))
+                .foregroundColor(VipTheme.textMain)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 4)
+                .background(VipTheme.subtleBg)
+                .clipShape(Capsule())
+                .overlay(Capsule().stroke(VipTheme.border, lineWidth: 1))
+        }
+    }
+
+    private var vipCommandCenterSheet: some View {
+        NavigationView {
+            VStack(spacing: 0) {
+                Picker("Chuyên mục VIP", selection: $vipTabIndex) {
+                    Text("Stream Deck").tag(0)
+                    Text("Task & RAM").tag(1)
+                    Text("Loa & Nhắn").tag(2)
+                    Text("Terminal").tag(3)
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(Color.white)
+
+                ScrollView {
+                    VStack(spacing: 14) {
+                        if vipTabIndex == 0 {
+                            streamDeckSection
+                        } else if vipTabIndex == 1 {
+                            taskManagerAndRamSection
+                        } else if vipTabIndex == 2 {
+                            audioAndDesktopMessageSection
+                        } else {
+                            terminalAndPowerSection
+                        }
+                    }
+                    .padding(16)
+                }
+                .background(VipTheme.canvas)
+            }
+            .navigationTitle("👑 Trung Tâm Ultra Pro VIP")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Đóng") { activeSheet = nil }
+                }
+            }
+        }
+    }
+
+    private var streamDeckSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("BẢNG ĐIỀU KHIỂN NHANH STREAM DECK 1 CHẠM")
+                .font(.system(size: 12, weight: .heavy))
+                .foregroundColor(VipTheme.textSub)
+
+            let deckItems: [(String, String, Color, String)] = [
+                ("⚡ Dọn Tối Ưu RAM", "bolt.shield.fill", VipTheme.emerald, "clean_ram"),
+                ("📱 Mở Giả Lập", "apps.iphone", VipTheme.royalBlue, "ldplayer"),
+                ("📊 Task Manager", "cpu.fill", VipTheme.indigo, "taskmgr"),
+                ("📁 File Explorer", "folder.fill", VipTheme.amberGold, "explorer"),
+                ("🌐 Mở Trình Duyệt", "safari.fill", VipTheme.skyCyan, "browser"),
+                ("💻 Mở PowerShell", "terminal.fill", VipTheme.textMain, "cmd"),
+                ("✂️ Cắt Ảnh Màn Hình", "scissors", VipTheme.rose, "snip"),
+                ("🖥️ Hiện Desktop", "menubar.dock.rectangle", VipTheme.royalBlue, "desktop"),
+                ("🧮 Máy Tính Calc", "plus.forwardslash.minus", VipTheme.indigo, "calc")
+            ]
+
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+                ForEach(0..<deckItems.count, id: \.self) { i in
+                    Button {
+                        client.triggerStreamDeck(act: deckItems[i].3)
+                    } label: {
+                        VStack(spacing: 8) {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .fill(deckItems[i].2.opacity(0.14))
+                                    .frame(width: 42, height: 42)
+                                Image(systemName: deckItems[i].1)
+                                    .font(.system(size: 18, weight: .bold))
+                                    .foregroundColor(deckItems[i].2)
+                            }
+                            Text(deckItems[i].0)
+                                .font(.system(size: 11.5, weight: .bold))
+                                .foregroundColor(VipTheme.textMain)
+                                .multilineTextAlignment(.center)
+                                .lineLimit(2)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .padding(.horizontal, 6)
+                        .background(Color.white)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(VipTheme.border))
+                    }
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Mở nhanh Trang Web hoặc Phần mềm bất kỳ trên PC")
+                    .font(.system(size: 13, weight: .bold))
+                HStack(spacing: 8) {
+                    TextField("VD: youtube.com hoặc notepad.exe", text: $customDeckUrl)
+                        .textFieldStyle(.roundedBorder)
+                        .autocapitalization(.none)
+                    Button("Mở Web") {
+                        client.triggerStreamDeck(act: "open_url", target: customDeckUrl)
+                        customDeckUrl = ""
+                    }
+                    .font(.system(size: 12.5, weight: .bold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(VipTheme.royalBlue)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+
+                    Button("Chạy App") {
+                        client.triggerStreamDeck(act: "run_app", target: customDeckUrl)
+                        customDeckUrl = ""
+                    }
+                    .font(.system(size: 12.5, weight: .bold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(VipTheme.indigo)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+            }
+            .vipCard(padding: 13)
+        }
+    }
+
+    private var taskManagerAndRamSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("CPU \(client.telemetry.cpu)%  •  RAM \(client.telemetry.ram)%")
+                        .font(.system(size: 16, weight: .heavy))
+                        .foregroundColor(VipTheme.royalBlue)
+                    Text("Dọn Working-Set giải phóng RAM khi treo nhiều tab giả lập")
+                        .font(.system(size: 11.5))
+                        .foregroundColor(VipTheme.textSub)
+                }
+                Spacer()
+                Button {
+                    VipHaptics.medium()
+                    client.cleanHostRam()
+                } label: {
+                    Label("Dọn RAM", systemImage: "bolt.fill")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(VipTheme.emerald)
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                }
+            }
+            .vipCard(padding: 14)
+
+            HStack {
+                Text("TIẾN TRÌNH ĐANG CHẠY TRÊN PC (\(client.remoteProcesses.count))")
+                    .font(.system(size: 12, weight: .heavy))
+                    .foregroundColor(VipTheme.textSub)
+                Spacer()
+                Button("Làm mới") { client.fetchRemoteProcesses() }
+                    .font(.system(size: 12.5, weight: .bold))
+                    .foregroundColor(VipTheme.royalBlue)
+            }
+
+            ForEach(client.remoteProcesses) { proc in
+                HStack {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(proc.Title.isEmpty ? proc.Name : "\(proc.Title) (\(proc.Name))")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundColor(VipTheme.textMain)
+                            .lineLimit(1)
+                        Text("PID: \(proc.Pid)  •  RAM: \(String(format: "%.1f", proc.RamMb)) MB")
+                            .font(.system(size: 11.5))
+                            .foregroundColor(VipTheme.textSub)
+                    }
+                    Spacer()
+                    Button("Buộc Đóng") {
+                        client.killRemoteProcess(pid: proc.Pid)
+                    }
+                    .font(.system(size: 11.5, weight: .bold))
+                    .foregroundColor(VipTheme.rose)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(VipTheme.rose.opacity(0.1))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+                .vipCard(padding: 11)
+            }
+        }
+    }
+
+    private var audioAndDesktopMessageSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("🔊 Truyền Âm Thanh PC Trực Tiếp Sang iPhone")
+                        .font(.system(size: 14.5, weight: .bold))
+                    Text("Nghe tiếng game, thông báo giả lập và nhạc từ PC theo thời gian thực")
+                        .font(.system(size: 12))
+                        .foregroundColor(VipTheme.textSub)
+                }
+                Spacer()
+                Button(client.telemetry.audioOn ? "Đang Bật (Tắt)" : "Bật Loa PC") {
+                    VipHaptics.medium()
+                    client.togglePcAudio()
+                }
+                .font(.system(size: 12.5, weight: .bold))
+                .foregroundColor(.white)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+                .background(client.telemetry.audioOn ? VipTheme.emerald : VipTheme.royalBlue)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+            }
+            .vipCard(padding: 14)
+
+            VStack(alignment: .leading, spacing: 10) {
+                Text("💬 Hiển Thị Thông Báo Lên Màn Hình PC & Phát Giọng Nói Ra Loa PC")
+                    .font(.system(size: 14, weight: .bold))
+                TextField("Nhập lời nhắn muốn hiện / đọc lên ở máy tính...", text: $pcBannerText)
+                    .textFieldStyle(.roundedBorder)
+                Toggle("Đọc thành tiếng nói trên loa máy tính (TTS)", isOn: $speakBannerVoice)
+                    .font(.system(size: 13, weight: .semibold))
+                Button {
+                    client.sendPcBannerMessage(text: pcBannerText, speakTts: speakBannerVoice)
+                    pcBannerText = ""
+                } label: {
+                    HStack {
+                        Spacer()
+                        Label("Gửi Thông Báo Lên PC Ngay", systemImage: "paperplane.fill")
+                            .font(.system(size: 14, weight: .bold))
+                        Spacer()
+                    }
+                    .foregroundColor(.white)
+                    .padding(.vertical, 11)
+                    .background(VipTheme.primaryBtnGradient)
+                    .clipShape(RoundedRectangle(cornerRadius: 11))
+                }
+            }
+            .vipCard(padding: 14)
+        }
+    }
+
+    private var terminalAndPowerSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(spacing: 10) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("☕ Chống Ngủ Máy 24/7 (Caffeine AFK)")
+                            .font(.system(size: 14, weight: .bold))
+                        Text("Ngăn Windows tự Sleep khi treo nhiều giả lập qua đêm")
+                            .font(.system(size: 11.5))
+                            .foregroundColor(VipTheme.textSub)
+                    }
+                    Spacer()
+                    Button(client.telemetry.keepAwakeOn ? "Đang Bật" : "Bật Ngay") {
+                        VipHaptics.medium()
+                        client.toggleKeepAwake()
+                    }
+                    .font(.system(size: 12.5, weight: .bold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 13)
+                    .padding(.vertical, 8)
+                    .background(client.telemetry.keepAwakeOn ? VipTheme.emerald : VipTheme.indigo)
+                    .clipShape(RoundedRectangle(cornerRadius: 9))
+                }
+
+                Divider()
+
+                HStack(spacing: 8) {
+                    Button("🌑 Tắt Điện Màn PC") { client.sendPower("monitor_off") }
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(VipTheme.indigo)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                        .background(VipTheme.indigo.opacity(0.1))
+                        .clipShape(RoundedRectangle(cornerRadius: 9))
+
+                    Button("☀️ Bật Màn PC") { client.sendPower("monitor_on") }
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(VipTheme.royalBlue)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                        .background(VipTheme.royalBlue.opacity(0.1))
+                        .clipShape(RoundedRectangle(cornerRadius: 9))
+
+                    Button("🔄 Reboot 1p") { client.sendPower("reboot_1m") }
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(VipTheme.amberGold)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                        .background(VipTheme.amberGold.opacity(0.12))
+                        .clipShape(RoundedRectangle(cornerRadius: 9))
+                }
+            }
+            .vipCard(padding: 14)
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("💻 Remote PowerShell / ADB Console")
+                    .font(.system(size: 14, weight: .bold))
+                HStack(spacing: 8) {
+                    TextField("VD: ipconfig hoặc tasklist", text: $terminalCmd)
+                        .textFieldStyle(.roundedBorder)
+                        .autocapitalization(.none)
+                        .disableAutocorrection(true)
+                    Button("Chạy") {
+                        client.runRemoteTerminal(cmd: terminalCmd)
+                    }
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(VipTheme.royalBlue)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+
+                ScrollView {
+                    Text(client.terminalOutput)
+                        .font(.system(size: 11.5, design: .monospaced))
+                        .foregroundColor(Color(red: 0.85, green: 0.95, blue: 1.0))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(10)
+                }
+                .frame(height: 165)
+                .background(Color(red: 0.06, green: 0.09, blue: 0.16))
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+            }
+            .vipCard(padding: 14)
         }
     }
 
@@ -811,7 +1280,7 @@ struct RemoteSessionView: View {
                         Button {
                             client.arrangeHostGrid()
                         } label: {
-                            Label("Xếp Ô Lưới Đều Trên PC", systemImage: "rectangle.grid.2x2.fill")
+                            Label("Xếp Lưới Trên PC", systemImage: "rectangle.grid.2x2.fill")
                                 .font(.system(size: 12.5, weight: .bold))
                                 .foregroundColor(VipTheme.indigo)
                                 .padding(.horizontal, 12)
@@ -852,7 +1321,7 @@ struct RemoteSessionView: View {
                                         VipHaptics.light()
                                         client.toggleSyncWindow(win.Hwnd)
                                     } label: {
-                                        Text(synced ? "✓ Đang Đồng Bộ" : "Đồng Bộ")
+                                        Text(synced ? "✓ Đồng Bộ" : "Đồng Bộ")
                                             .font(.system(size: 11, weight: .bold))
                                             .foregroundColor(synced ? .white : VipTheme.indigo)
                                             .padding(.horizontal, 8)
@@ -907,12 +1376,17 @@ struct RemoteSessionView: View {
                     .onChange(of: client.currentSource) { _ in client.applyStreamConfig() }
                 }
 
-                Section(header: Text("TỐC ĐỘ KHUNG HÌNH & ĐỘ NÉT SVIP+")) {
+                Section(header: Text("TỐC ĐỘ KHUNG HÌNH & ECO AFK 4G")) {
+                    Toggle("🌱 Chế độ Eco AFK (Siêu tiết kiệm 4G & Pin)", isOn: Binding(
+                        get: { client.ecoModeOn },
+                        set: { _ in client.toggleEcoMode() }
+                    ))
+
                     Picker("FPS", selection: $client.targetFps) {
-                        Text("60 FPS Ultra").tag(60)
-                        Text("45 FPS Mượt").tag(45)
-                        Text("30 FPS 4G").tag(30)
-                        Text("15 FPS AFK").tag(15)
+                        Text("60 FPS").tag(60)
+                        Text("45 FPS").tag(45)
+                        Text("30 FPS").tag(30)
+                        Text("15 FPS").tag(15)
                     }
                     .pickerStyle(.segmented)
                     .onChange(of: client.targetFps) { _ in client.applyStreamConfig() }
@@ -921,7 +1395,7 @@ struct RemoteSessionView: View {
                         Text("100% Gốc").tag(100)
                         Text("75% HD+").tag(75)
                         Text("55% Nhẹ").tag(55)
-                        Text("40% Siêu nhẹ").tag(40)
+                        Text("40% Eco").tag(40)
                     }
                     .pickerStyle(.segmented)
                     .onChange(of: client.scalePercent) { _ in client.applyStreamConfig() }
@@ -942,20 +1416,19 @@ struct RemoteSessionView: View {
                     }
                 }
 
-                Section(header: Text("CHẾ ĐỘ ĐIỀU KHIỂN CẢM ỨNG")) {
+                Section(header: Text("CHUỘT ẢO, CON QUAY GYRO & CẢM ỨNG")) {
                     Picker("Kiểu chạm", selection: $touchMode) {
                         Text("Chạm Trực Tiếp (Giả lập / Game)").tag("direct")
                         Text("Bàn Di Chuột Trackpad (Desktop)").tag("trackpad")
                     }
-                    if zoomScale != 1.0 {
-                        Button("Đặt lại thu phóng 100%") {
-                            zoomScale = 1.0
-                            lastZoom = 1.0
-                        }
-                    }
+                    Toggle("🖱️ Hiện thanh Chuột ảo & Zoom nhanh bên phải", isOn: $client.virtualMouseBarOn)
+                    Toggle("🧭 Chuột nghiêng không trung (Gyro Air-Mouse)", isOn: Binding(
+                        get: { client.gyroEnabled },
+                        set: { client.setGyroMouse($0) }
+                    ))
                 }
             }
-            .navigationTitle("Chất Lượng 60FPS")
+            .navigationTitle("Luồng Hình & Điều Khiển")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -996,24 +1469,28 @@ struct RemoteSessionView: View {
                         ("ENTER", { client.sendKey(vk: 13) }),
                         ("⌫ XÓA", { client.sendKey(vk: 8) }),
                         ("SPACE", { client.sendKey(vk: 32) }),
+                        ("WIN", { client.sendKey(vk: 91) }),
                         ("Alt+Tab", { client.sendCombo([18, 9]) }),
                         ("Win+D", { client.sendCombo([91, 68]) }),
                         ("Ctrl+C", { client.sendCombo([17, 67]) }),
                         ("Ctrl+V", { client.sendCombo([17, 86]) }),
                         ("Ctrl+A", { client.sendCombo([17, 65]) }),
                         ("Ctrl+Z", { client.sendCombo([17, 90]) }),
+                        ("Ctrl+S", { client.sendCombo([17, 83]) }),
                         ("Alt+F4", { client.sendCombo([18, 115]) }),
                         ("▲ Lên", { client.sendKey(vk: 38) }),
                         ("▼ Xuống", { client.sendKey(vk: 40) }),
                         ("◄ Trái", { client.sendKey(vk: 37) }),
                         ("► Phải", { client.sendKey(vk: 39) }),
-                        ("Chuột Phải", { client.sendMouse(act: "click", x: 0.5, y: 0.5, btn: "right") }),
-                        ("🔉 Giảm", { client.sendPower("vol_down") }),
-                        ("🔊 Tăng", { client.sendPower("vol_up") }),
+                        ("F1", { client.sendKey(vk: 112) }),
+                        ("F2", { client.sendKey(vk: 113) }),
+                        ("F5", { client.sendKey(vk: 116) }),
+                        ("F11", { client.sendKey(vk: 122) }),
+                        ("F12", { client.sendKey(vk: 123) }),
                         ("🔇 Tắt âm", { client.sendPower("vol_mute") })
                     ]
 
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 82), spacing: 8)], spacing: 8) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 78), spacing: 8)], spacing: 8) {
                         ForEach(0..<keys.count, id: \.self) { idx in
                             Button {
                                 VipHaptics.light()
@@ -1034,7 +1511,7 @@ struct RemoteSessionView: View {
                 .padding(16)
             }
             .background(VipTheme.canvas)
-            .navigationTitle("Bàn Phím & Phím Tắt PC")
+            .navigationTitle("Bàn Phím Tiếng Việt & Phím Tắt")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -1090,15 +1567,13 @@ struct RemoteSessionView: View {
                         .background(VipTheme.indigo)
                         .clipShape(RoundedRectangle(cornerRadius: 9))
 
-                        Button("Dừng") {
-                            client.stopMacro()
-                        }
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(VipTheme.rose)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 8)
-                        .background(VipTheme.rose.opacity(0.12))
-                        .clipShape(RoundedRectangle(cornerRadius: 9))
+                        Button("Dừng") { client.stopMacro() }
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundColor(VipTheme.rose)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 8)
+                            .background(VipTheme.rose.opacity(0.12))
+                            .clipShape(RoundedRectangle(cornerRadius: 9))
                     }
                     .vipCard(padding: 12)
 
@@ -1144,9 +1619,31 @@ struct RemoteSessionView: View {
         NavigationView {
             ScrollView {
                 VStack(spacing: 14) {
+                    Button {
+                        VipHaptics.medium()
+                        client.captureUltraHdScreenshotToPhotos()
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "camera.aperture")
+                                .font(.system(size: 20, weight: .bold))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Chụp Màn Hình PC Ultra-HD Lưu Vào iPhone")
+                                    .font(.system(size: 14, weight: .bold))
+                                Text("Chụp độ phân giải gốc 100% nét căng lưu thẳng vào Album Ảnh")
+                                    .font(.system(size: 11.5))
+                                    .opacity(0.9)
+                            }
+                            Spacer()
+                        }
+                        .foregroundColor(.white)
+                        .padding(14)
+                        .background(VipTheme.primaryBtnGradient)
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    }
+
                     HStack {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("Che Màn Hình Chủ (Privacy Mode)")
+                            Text("🛡️ Che Màn Hình Chủ (Privacy Mode)")
                                 .font(.system(size: 14.5, weight: .bold))
                                 .foregroundColor(VipTheme.textMain)
                             Text("Tắt đen màn hình vật lý ở PC chống nhìn trộm")
@@ -1171,25 +1668,21 @@ struct RemoteSessionView: View {
                         Text("Đồng Bộ Clipboard iPhone ↔ PC")
                             .font(.system(size: 13.5, weight: .bold))
                         HStack(spacing: 8) {
-                            Button("Đọc từ PC sang iPhone") {
-                                client.pullClipboard()
-                            }
-                            .font(.system(size: 12.5, weight: .bold))
-                            .foregroundColor(VipTheme.royalBlue)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 9)
-                            .background(VipTheme.royalBlue.opacity(0.1))
-                            .clipShape(RoundedRectangle(cornerRadius: 9))
+                            Button("Đọc từ PC sang iPhone") { client.pullClipboard() }
+                                .font(.system(size: 12.5, weight: .bold))
+                                .foregroundColor(VipTheme.royalBlue)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 9)
+                                .background(VipTheme.royalBlue.opacity(0.1))
+                                .clipShape(RoundedRectangle(cornerRadius: 9))
 
-                            Button("Dán từ iPhone lên PC") {
-                                client.pushClipboard("")
-                            }
-                            .font(.system(size: 12.5, weight: .bold))
-                            .foregroundColor(.white)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 9)
-                            .background(VipTheme.royalBlue)
-                            .clipShape(RoundedRectangle(cornerRadius: 9))
+                            Button("Dán từ iPhone lên PC") { client.pushClipboard("") }
+                                .font(.system(size: 12.5, weight: .bold))
+                                .foregroundColor(.white)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 9)
+                                .background(VipTheme.royalBlue)
+                                .clipShape(RoundedRectangle(cornerRadius: 9))
                         }
                     }
                     .vipCard(padding: 14)
@@ -1199,15 +1692,13 @@ struct RemoteSessionView: View {
                             Text("Truyền File & Đẩy APK Giả Lập")
                                 .font(.system(size: 14, weight: .bold))
                             Spacer()
-                            Button {
-                                showFileImporter = true
-                            } label: {
+                            Button { showFileImporter = true } label: {
                                 Label("Tải File Lên PC", systemImage: "arrow.up.doc.fill")
                                     .font(.system(size: 12.5, weight: .bold))
                                     .foregroundColor(.white)
                                     .padding(.horizontal, 12)
                                     .padding(.vertical, 7)
-                                    .background(VipTheme.primaryBtnGradient)
+                                    .background(VipTheme.indigo)
                                     .clipShape(RoundedRectangle(cornerRadius: 8))
                             }
                         }
@@ -1230,15 +1721,13 @@ struct RemoteSessionView: View {
                                     }
                                     Spacer()
                                     if f.isApk {
-                                        Button("Cài APK") {
-                                            client.installApkOnHost(name: f.name)
-                                        }
-                                        .font(.system(size: 11.5, weight: .bold))
-                                        .foregroundColor(.white)
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 6)
-                                        .background(VipTheme.indigo)
-                                        .clipShape(RoundedRectangle(cornerRadius: 7))
+                                        Button("Cài APK") { client.installApkOnHost(name: f.name) }
+                                            .font(.system(size: 11.5, weight: .bold))
+                                            .foregroundColor(.white)
+                                            .padding(.horizontal, 10)
+                                            .padding(.vertical, 6)
+                                            .background(VipTheme.indigo)
+                                            .clipShape(RoundedRectangle(cornerRadius: 7))
                                     }
                                     if let dl = client.downloadFileUrl(name: f.name) {
                                         Link("Tải về", destination: dl)
@@ -1255,39 +1744,11 @@ struct RemoteSessionView: View {
                         }
                     }
                     .vipCard(padding: 14)
-
-                    HStack(spacing: 8) {
-                        Button("🔒 Khóa Win") { client.sendPower("lock") }
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundColor(VipTheme.textMain)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 10)
-                            .background(Color.white)
-                            .clipShape(RoundedRectangle(cornerRadius: 9))
-                            .overlay(RoundedRectangle(cornerRadius: 9).stroke(VipTheme.border))
-
-                        Button("⏲ Hẹn Tắt 15p") { client.sendPower("shutdown_15m") }
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundColor(VipTheme.rose)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 10)
-                            .background(VipTheme.rose.opacity(0.1))
-                            .clipShape(RoundedRectangle(cornerRadius: 9))
-
-                        Button("Hủy Tắt") { client.sendPower("shutdown_cancel") }
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundColor(VipTheme.textSub)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 10)
-                            .background(Color.white)
-                            .clipShape(RoundedRectangle(cornerRadius: 9))
-                            .overlay(RoundedRectangle(cornerRadius: 9).stroke(VipTheme.border))
-                    }
                 }
                 .padding(16)
             }
             .background(VipTheme.canvas)
-            .navigationTitle("File, APK & Bảo Mật PC")
+            .navigationTitle("Chụp Ultra-HD, File & Bảo Mật")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -1310,14 +1771,14 @@ private struct GamepadCircleKey: View {
 
     var body: some View {
         Text(model.label)
-            .font(.system(size: 12, weight: .heavy))
+            .font(.system(size: 11.5, weight: .heavy))
             .foregroundColor(isEditing ? VipTheme.textMain : .white)
             .frame(width: 54, height: 54)
             .background(
                 Circle()
                     .fill(isEditing
                           ? VipTheme.amberGold.opacity(0.88)
-                          : (isPressed ? VipTheme.royalBlue.opacity(0.78) : Color.black.opacity(0.45)))
+                          : (isPressed ? VipTheme.royalBlue.opacity(0.8) : Color.black.opacity(0.46)))
             )
             .overlay(
                 Circle().stroke(isEditing ? Color.white : VipTheme.skyCyan.opacity(0.85), lineWidth: 2)
