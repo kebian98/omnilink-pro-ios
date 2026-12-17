@@ -17,13 +17,19 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>3.2.0</string>
+	<string>4.0.0</string>
 	<key>CFBundleVersion</key>
-	<string>320</string>
+	<string>400</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>OmniLink Pro sử dụng Camera để quét mã QR kết nối tức thì tới máy tính PC của bạn.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>OmniLink Pro cần quyền chọn ảnh từ Thư viện để đọc mã QR kết nối máy tính.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>OmniLink Pro cần quyền lưu ảnh chụp màn hình PC Ultra-HD vào Album Ảnh trên iPhone của bạn.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>OmniLink Pro sử dụng cảm biến con quay hồi chuyển để điều khiển chuột không trung Gyro Air-Mouse.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>OmniLink Pro kết nối trực tiếp tốc độ 60FPS tới máy tính PC trong cùng mạng Wi-Fi nội bộ.</string>
 	<key>NSAppTransportSecurity</key>
