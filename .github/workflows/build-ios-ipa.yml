@@ -1,0 +1,123 @@
+name: Build OmniLink Pro iOS IPA
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-ipa:
+    runs-on: macos-14
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Extract iOS Source & Generate Xcode Project
+        run: |
+          rm -rf ios_build
+          mkdir -p ios_build
+          if [ -f OmniLinkPro_iOS_Xcode_v3.2.zip ]; then
+            unzip -o OmniLinkPro_iOS_Xcode_v3.2.zip -d ios_build
+          else
+            cp project.yml ios_build/
+            cp -R OmniLinkPro ios_build/
+          fi
+          cd ios_build
+          if [ ! -f OmniLinkPro/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png ]; then
+            mkdir -p OmniLinkPro/Assets.xcassets/AppIcon.appiconset
+            printf '{\n  "info" : {\n    "author" : "xcode",\n    "version" : 1\n  }\n}\n' > OmniLinkPro/Assets.xcassets/Contents.json
+            printf '{\n  "images" : [\n    {\n      "filename" : "AppIcon-1024.png",\n      "idiom" : "universal",\n      "platform" : "ios",\n      "size" : "1024x1024"\n    }\n  ],\n  "info" : {\n    "author" : "xcode",\n    "version" : 1\n  }\n}\n' > OmniLinkPro/Assets.xcassets/AppIcon.appiconset/Contents.json
+            cat << 'EOF' > /tmp/gen_icon.swift
+          import Foundation
+          import CoreGraphics
+          import ImageIO
+
+          let W = 1024
+          let cs = CGColorSpaceCreateDeviceRGB()
+          let ctx = CGContext(
+              data: nil,
+              width: W,
+              height: W,
+              bitsPerComponent: 8,
+              bytesPerRow: W * 4,
+              space: cs,
+              bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+          )!
+
+          let colors: [CGColor] = [
+              CGColor(red: 14.0/255.0, green: 165.0/255.0, blue: 233.0/255.0, alpha: 1.0),
+              CGColor(red: 37.0/255.0, green: 99.0/255.0, blue: 235.0/255.0, alpha: 1.0),
+              CGColor(red: 79.0/255.0, green: 70.0/255.0, blue: 229.0/255.0, alpha: 1.0)
+          ]
+          let locs: [CGFloat] = [0.0, 0.5, 1.0]
+          let grad = CGGradient(colorsSpace: cs, colors: colors as CFArray, locations: locs)!
+          ctx.drawLinearGradient(grad, start: CGPoint(x: 0, y: CGFloat(W)), end: CGPoint(x: CGFloat(W), y: 0), options: [])
+
+          ctx.setStrokeColor(CGColor(red: 1, green: 1, blue: 1, alpha: 0.96))
+          ctx.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 0.16))
+          ctx.setLineWidth(56)
+          let mon = CGPath(roundedRect: CGRect(x: 174, y: 420, width: 532, height: 388), cornerWidth: 60, cornerHeight: 60, transform: nil)
+          ctx.addPath(mon)
+          ctx.drawPath(using: .fillStroke)
+
+          ctx.setFillColor(CGColor(red: 0.97, green: 0.98, blue: 0.99, alpha: 1.0))
+          ctx.setStrokeColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1.0))
+          ctx.setLineWidth(42)
+          let phone = CGPath(roundedRect: CGRect(x: 542, y: 204, width: 308, height: 450), cornerWidth: 64, cornerHeight: 64, transform: nil)
+          ctx.addPath(phone)
+          ctx.drawPath(using: .fillStroke)
+
+          ctx.setFillColor(CGColor(red: 37.0/255.0, green: 99.0/255.0, blue: 235.0/255.0, alpha: 1.0))
+          let screen = CGPath(roundedRect: CGRect(x: 580, y: 242, width: 232, height: 374), cornerWidth: 44, cornerHeight: 44, transform: nil)
+          ctx.addPath(screen)
+          ctx.fillPath()
+
+          ctx.setFillColor(CGColor(red: 253.0/255.0, green: 224.0/255.0, blue: 71.0/255.0, alpha: 1.0))
+          ctx.beginPath()
+          ctx.move(to: CGPoint(x: 502, y: 716))
+          ctx.addLine(to: CGPoint(x: 368, y: 532))
+          ctx.addLine(to: CGPoint(x: 481, y: 532))
+          ctx.addLine(to: CGPoint(x: 420, y: 348))
+          ctx.addLine(to: CGPoint(x: 624, y: 563))
+          ctx.addLine(to: CGPoint(x: 502, y: 563))
+          ctx.closePath()
+          ctx.fillPath()
+
+          let img = ctx.makeImage()!
+          let outUrl = URL(fileURLWithPath: "OmniLinkPro/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png")
+          let dest = CGImageDestinationCreateWithURL(outUrl as CFURL, "public.png" as CFString, 1, nil)!
+          CGImageDestinationAddImage(dest, img, nil)
+          CGImageDestinationFinalize(dest)
+          EOF
+            swift /tmp/gen_icon.swift
+            ls -lh OmniLinkPro/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png
+          fi
+          sed -i '' 's/15.0/16.0/g' project.yml
+          brew list xcodegen &>/dev/null || brew install xcodegen
+          xcodegen generate
+
+      - name: Compile ARM64 Release App & Package Unsigned IPA
+        run: |
+          cd ios_build
+          xcodebuild clean build \
+            -project OmniLinkPro.xcodeproj \
+            -scheme OmniLinkPro \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build_dd \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            IPHONEOS_DEPLOYMENT_TARGET=16.0 \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+          mkdir -p Payload
+          cp -R build_dd/Build/Products/Release-iphoneos/OmniLinkPro.app Payload/
+          zip -qry OmniLinkPro_v3.2_SVIP_Unsigned.ipa Payload
+          ls -lh OmniLinkPro_v3.2_SVIP_Unsigned.ipa
+
+      - name: Upload Compiled IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OmniLinkPro-iOS-IPA
+          path: ios_build/OmniLinkPro_v3.2_SVIP_Unsigned.ipa
